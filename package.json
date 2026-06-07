@@ -1,0 +1,12 @@
+{
+  "name": "letterdrafter",
+  "version": "2.4.0",
+  "description": "AI-powered EPC Contract Reply Letter Engine — FIDIC Yellow Book 1999",
+  "private": true,
+  "scripts": {
+    "dev": "npx serve . -l 8000",
+    "start": "npx serve . -l 8000"
+  },
+  "keywords": ["fidic", "epc", "contract", "letter", "ai"],
+  "license": "UNLICENSED"
+}

@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LetterDrafter v2.4 — EPC Contract Reply Engine</title>
+<link rel="stylesheet" href="css/style.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+</head>
+<body>
+<div id="app">
+
+  <!-- ══ HEADER ══════════════════════════════════════════════ -->
+  <header id="app-header">
+    <div class="header-brand">
+      <span class="brand-icon">⚖</span>
+      <div>
+        <div class="brand-title">LetterDrafter</div>
+        <div class="brand-sub">EPC Contract Reply Engine · FIDIC Yellow Book 1999 · v2.4</div>
+      </div>
+    </div>
+    <div class="header-steps">
+      <div class="step-pill active" id="pill-1">1 Upload</div>
+      <div class="step-divider">›</div>
+      <div class="step-pill" id="pill-2">2 Analyse</div>
+      <div class="step-divider">›</div>
+      <div class="step-pill" id="pill-3">3 Inputs</div>
+      <div class="step-divider">›</div>
+      <div class="step-pill" id="pill-4">4 Draft</div>
+      <div class="step-divider">›</div>
+      <div class="step-pill" id="pill-5">5 Review</div>
+      <div class="step-divider">›</div>
+      <div class="step-pill" id="pill-6">6 Output</div>
+    </div>
+    <div class="header-right">
+      <span id="mode-indicator"          class="ollama-status">⚡ Checking…</span>
+      <span id="gemini-status-indicator" class="ollama-status">✦ Gemini OFF</span>
+      <span id="groq-status-indicator"   class="ollama-status">☁ Groq OFF</span>
+      <span id="ollama-status-indicator" class="ollama-status">● Checking…</span>
+      <span id="rag-status-indicator"    class="ollama-status"></span>
+      <span id="prec-status-indicator"   class="ollama-status"></span>
+      <a href="rag-index.html"  class="btn-ghost" style="text-decoration:none" title="FIDIC Clause Index">📚</a>
+      <a href="precedents.html" class="btn-ghost" style="text-decoration:none" title="Precedent Letters">📝</a>
+      <button class="btn-icon" id="settings-btn" title="Settings">⚙</button>
+    </div>
+  </header>
+
+  <!-- ══ SETTINGS PANEL ══════════════════════════════════════ -->
+  <div id="settings-panel" class="settings-panel hidden">
+    <div class="settings-inner">
+
+      <!-- Gemini — shown first as top priority backend -->
+      <div class="settings-title">✦ Gemini Flash — Best Quality (Free)</div>
+      <div class="backend-priority-badge">Priority 1 · Used when key is present</div>
+      <div class="field-group">
+        <label class="field-label">Gemini API Key</label>
+        <input type="password" class="field-input" id="cfg-gemini-key"
+          placeholder="AIza… (free at aistudio.google.com)">
+        <div class="field-hint">Free: 15 req/min · 1M tokens/day · 1M token context window</div>
+      </div>
+      <div class="field-group">
+        <label class="field-label">Gemini Model</label>
+        <select class="field-input" id="cfg-gemini-model"></select>
+        <div class="field-hint">Recommended: <strong>gemini-2.0-flash</strong> — fastest + best quality</div>
+      </div>
+      <div class="field-group" style="flex-direction:row;align-items:center;gap:0.75rem">
+        <input type="checkbox" id="cfg-gemini-enable" checked style="width:auto;cursor:pointer">
+        <label for="cfg-gemini-enable" class="field-label" style="cursor:pointer;margin:0">
+          Enable Gemini for all stages
+        </label>
+      </div>
+
+      <!-- Groq -->
+      <div class="settings-title" style="margin-top:1rem">☁ Groq — Fast Cloud Fallback (Free)</div>
+      <div class="backend-priority-badge">Priority 2 · Used when Gemini unavailable</div>
+      <div class="field-group">
+        <label class="field-label">Groq API Key</label>
+        <input type="password" class="field-input" id="cfg-groq-key"
+          placeholder="gsk_… (free at console.groq.com)">
+        <div class="field-hint">Free: 14,400 req/day · llama-3.3-70b · fast inference</div>
+      </div>
+      <div class="field-group">
+        <label class="field-label">Groq Model</label>
+        <select class="field-input" id="cfg-groq-model"></select>
+        <div class="field-hint">Recommended: <strong>llama-3.3-70b-versatile</strong></div>
+      </div>
+      <div class="field-group" style="flex-direction:row;align-items:center;gap:0.75rem">
+        <input type="checkbox" id="cfg-groq-enable" checked style="width:auto;cursor:pointer">
+        <label for="cfg-groq-enable" class="field-label" style="cursor:pointer;margin:0">
+          Enable Groq as fallback
+        </label>
+      </div>
+
+      <!-- Ollama -->
+      <div class="settings-title" style="margin-top:1rem">● Ollama — Local Fallback</div>
+      <div class="backend-priority-badge">Priority 3 · Used when both cloud backends unavailable</div>
+      <div class="field-group">
+        <label class="field-label">Ollama Base URL</label>
+        <input type="text" class="field-input" id="cfg-base-url"
+          placeholder="http://localhost:11434">
+      </div>
+      <div class="field-group">
+        <label class="field-label">Primary Model <span class="model-badge">TEXT</span></label>
+        <select class="field-input" id="cfg-primary-model"></select>
+      </div>
+      <div class="field-group">
+        <label class="field-label">JSON Model <span class="model-badge">STRUCTURED</span></label>
+        <select class="field-input" id="cfg-json-model"></select>
+      </div>
+
+      <!-- Quality ladder -->
+      <div class="model-rec-box">
+        <div class="rec-title">🏆 Backend Quality & Speed</div>
+        <div class="rec-row">
+          <span class="rec-label">✦ Gemini 2.0 Flash</span>
+          <span class="rec-model" style="color:var(--gold)">Best quality · ~15 sec · Free</span>
+        </div>
+        <div class="rec-row">
+          <span class="rec-label">☁ Groq llama-3.3-70b</span>
+          <span class="rec-model">Excellent · ~20 sec · Free</span>
+        </div>
+        <div class="rec-row">
+          <span class="rec-label">● Ollama 14B local</span>
+          <span class="rec-model" style="color:var(--text-muted)">Adequate · 3–8 min · Offline</span>
+        </div>
+      </div>
+
+      <div class="settings-actions">
+        <button class="btn-outline" id="test-connection-btn">Test Ollama</button>
+        <button class="btn-outline" id="test-groq-btn">Test Groq</button>
+        <button class="btn-outline" id="test-gemini-btn">Test Gemini</button>
+        <button class="btn-outline" id="refresh-models-btn">↻ Local Models</button>
+        <button class="btn-primary" id="save-settings-btn">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══ CORS FIX BANNER ══════════════════════════════════════ -->
+  <div id="cors-fix-banner" class="cors-banner hidden">
+    <div class="cors-banner-inner">
+      <div class="cors-title">⚠ Ollama Not Reachable</div>
+      <div class="cors-body">
+        <p style="font-size:0.82rem;color:var(--text-secondary);margin-bottom:0.75rem">
+          If you have Gemini or Groq configured, you can ignore this — cloud backends are active.
+          To fix Ollama CORS: stop Ollama from the system tray, then run in PowerShell:
+        </p>
+        <div class="cors-fix-steps">
+          <div class="cors-step">
+            <span class="cors-step-num">1</span>
+            <div>Right-click Ollama tray icon → <strong>Quit</strong></div>
+          </div>
+          <div class="cors-step">
+            <span class="cors-step-num">2</span>
+            <div>
+              <code class="cmd-block">$env:OLLAMA_ORIGINS="*"; ollama serve</code>
+              <button class="btn-copy-cmd"
+                onclick="navigator.clipboard.writeText('$env:OLLAMA_ORIGINS=&quot;*&quot;; ollama serve').then(()=>this.textContent='Copied!').catch(()=>{})">
+                Copy
+              </button>
+            </div>
+          </div>
+        </div>
+        <div class="cors-alt">
+          <strong>Permanent fix:</strong> Windows Environment Variables → User Variables → New:
+          <code>OLLAMA_ORIGINS</code> = <code>*</code> → Restart Ollama.
+        </div>
+      </div>
+      <button class="btn-ghost" id="cors-fix-dismiss" style="margin-top:0.75rem">Dismiss ×</button>
+    </div>
+  </div>
+
+  <!-- ══ MAIN CONTENT ════════════════════════════════════════ -->
+  <main id="main-content">
+
+    <!-- STEP 1: UPLOAD -->
+    <section class="step-section active" id="step-upload">
+      <div class="step-header">
+        <h2>Step 1 — Upload Incoming Letter</h2>
+        <p>Upload the received contractual correspondence (PDF). Optionally attach previous related letters for context.</p>
+      </div>
+      <div class="upload-zone" id="primary-upload-zone">
+        <div class="upload-icon">📄</div>
+        <div class="upload-label">Drop incoming letter here · or click to browse</div>
+        <div class="upload-hint">PDF · text-based preferred · up to 20 MB</div>
+        <input type="file" id="primary-pdf-input" accept=".pdf" hidden>
+      </div>
+      <div id="primary-file-status" class="file-status hidden"></div>
+      <div class="secondary-upload-area">
+        <button class="btn-outline" id="add-prev-btn">+ Attach Previous / Related Letters (optional)</button>
+        <div id="prev-letters-list"></div>
+        <input type="file" id="prev-pdf-input" accept=".pdf" multiple hidden>
+      </div>
+      <div class="step-actions">
+        <button class="btn-primary" id="analyse-btn" disabled>Analyse Letter →</button>
+      </div>
+    </section>
+
+    <!-- STEP 2: ANALYSIS -->
+    <section class="step-section" id="step-analysis">
+      <div class="step-header">
+        <h2>Step 2 — Letter Analysis</h2>
+        <p>AI-extracted parties, Sub-Clause references, deadlines, requests, and risk flags.</p>
+      </div>
+      <div id="analysis-loading" class="loading-panel hidden">
+        <div class="spinner"></div>
+        <div class="loading-text">Analysing letter…</div>
+      </div>
+      <div id="analysis-result" class="hidden">
+        <div class="analysis-grid">
+          <div class="analysis-card" id="card-parties"></div>
+          <div class="analysis-card" id="card-subject"></div>
+          <div class="analysis-card" id="card-dates"></div>
+          <div class="analysis-card" id="card-references"></div>
+          <div class="analysis-card" id="card-requests"></div>
+          <div class="analysis-card" id="card-risks"></div>
+          <div class="analysis-card full-width" id="card-summary"></div>
+        </div>
+        <div class="raw-toggle-wrap">
+          <button class="btn-ghost" id="toggle-raw-analysis">View raw JSON ▾</button>
+          <pre id="raw-analysis-text" class="raw-text hidden"></pre>
+        </div>
+      </div>
+      <div class="step-actions">
+        <button class="btn-outline" id="back-to-upload">← Back</button>
+        <button class="btn-primary hidden" id="proceed-to-inputs">Generate Reply Now →</button>
+      </div>
+    </section>
+
+    <!-- STEP 3: INPUTS -->
+    <section class="step-section" id="step-inputs">
+      <div class="step-header">
+        <h2>Step 3 — Reply Parameters</h2>
+        <p>Fields marked <strong>*</strong> are mandatory. The more precise your facts, the better the draft.</p>
+      </div>
+      <div id="checklist-loading" class="loading-panel hidden">
+        <div class="spinner"></div>
+        <div class="loading-text">Generating tailored checklist…</div>
+      </div>
+      <div id="checklist-form" class="hidden">
+        <div id="dynamic-checklist-fields"></div>
+        <div class="section-divider">Reply Parameters</div>
+        <div class="static-fields">
+          <div class="field-group">
+            <label class="field-label">Your Organisation / Contractor *</label>
+            <input type="text" class="field-input" id="inp-contractor"
+              placeholder="e.g. L&T Construction – Transportation Infrastructure">
+          </div>
+          <div class="field-group">
+            <label class="field-label">Project / Package Reference *</label>
+            <input type="text" class="field-input" id="inp-project"
+              placeholder="e.g. MAHSR Package T-3">
+          </div>
+          <div class="field-group">
+            <label class="field-label">Your Letter Reference Number *</label>
+            <input type="text" class="field-input" id="inp-ref"
+              placeholder="e.g. MAHSR/T-3/NHSRCL/COM/LTR/2026/0201">
+          </div>
+          <div class="field-group">
+            <label class="field-label">Reply Date *</label>
+            <input type="date" class="field-input" id="inp-date">
+          </div>
+          <div class="field-group">
+            <label class="field-label">Contractual Stance *</label>
+            <select class="field-input" id="inp-stance">
+              <option value="">-- Select stance --</option>
+              <option value="firm_reject">Firm rejection / dispute of assertion or claim</option>
+              <option value="partial_accept">Partial acceptance with conditions</option>
+              <option value="accept_without_prejudice">Accept without prejudice to rights</option>
+              <option value="request_extension">Request extension of time</option>
+              <option value="escalate">Escalate — invoke formal dispute mechanism</option>
+              <option value="seek_clarification">Seek clarification before committing</option>
+              <option value="amicable_resolution">Propose amicable resolution / meeting</option>
+              <option value="acknowledge_proceed">Acknowledge and proceed under protest</option>
+            </select>
+          </div>
+          <div class="field-group">
+            <label class="field-label">Key Facts / Events to Assert *</label>
+            <textarea class="field-textarea" id="inp-facts" rows="6"
+              placeholder="What happened? Include: dates, site conditions, delays, instructions given/received, what was done/not done, quantities, costs, timeline of events. The more specific, the better the letter."></textarea>
+          </div>
+          <div class="field-group">
+            <label class="field-label">Sub-Clauses / Contract Provisions to Invoke</label>
+            <input type="text" class="field-input" id="inp-subclauses"
+              placeholder="e.g. Sub-Clause 8.4, 20.1, 3.5, 13.3 — FIDIC Yellow Book 1999">
+          </div>
+          <div class="field-group">
+            <label class="field-label">Actions Required from Other Party</label>
+            <textarea class="field-textarea" id="inp-requests" rows="2"
+              placeholder="What must they do, confirm, provide, or decide — and by when?"></textarea>
+          </div>
+          <div class="field-group">
+            <label class="field-label">Enclosures / Annexures</label>
+            <input type="text" class="field-input" id="inp-annexures"
+              placeholder="e.g. Annexure A: Programme CWP Rev-06; Annexure B: Delay Analysis">
+          </div>
+          <div class="field-group">
+            <label class="field-label">Tone</label>
+            <select class="field-input" id="inp-tone">
+              <option value="firm_professional">Firm and Professional (default)</option>
+              <option value="assertive_robust">Assertive and Robust (dispute / DAB)</option>
+              <option value="collaborative">Collaborative / Constructive</option>
+              <option value="cautious">Cautious / Without Prejudice</option>
+              <option value="urgent">Urgent (time-critical notice)</option>
+            </select>
+          </div>
+          <div class="field-group">
+            <label class="field-label">Additional Instructions</label>
+            <textarea class="field-textarea" id="inp-extra" rows="2"
+              placeholder="Specific paragraphs, phrases to avoid, precedents to reference, or special instructions."></textarea>
+          </div>
+          <div class="field-group" style="flex-direction:row;align-items:center;gap:0.75rem">
+            <input type="checkbox" id="inp-research" style="width:auto;cursor:pointer">
+            <label for="inp-research" class="field-label" style="cursor:pointer;margin:0">
+              Conduct external sources research and context
+            </label>
+          </div>
+          <div class="field-group" style="flex-direction:row;align-items:center;gap:0.75rem">
+            <input type="checkbox" id="inp-tables" style="width:auto;cursor:pointer">
+            <label for="inp-tables" class="field-label" style="cursor:pointer;margin:0">
+              Include table or graphs for specific dataset if applicable
+            </label>
+          </div>
+        </div>
+      </div>
+      <div class="step-actions">
+        <button class="btn-outline" id="back-to-analysis">← Back</button>
+        <button class="btn-primary hidden" id="generate-draft-btn">⚡ Generate Letter →</button>
+      </div>
+    </section>
+
+    <!-- STEP 4: DRAFT -->
+    <section class="step-section" id="step-draft">
+      <div class="step-header">
+        <h2>Step 4 — Draft Letter</h2>
+        <p>Click anywhere in the letter to edit. Proceed to Review when the substance is correct.</p>
+      </div>
+      <div id="draft-loading" class="loading-panel hidden">
+        <div class="spinner"></div>
+        <div class="loading-text">Generating letter…</div>
+      </div>
+      <div id="draft-result" class="hidden">
+        <div class="draft-letter-wrap">
+          <div class="draft-toolbar">
+            <span class="toolbar-label">Draft — click to edit</span>
+            <button class="btn-ghost" id="copy-draft-btn">⎘ Copy</button>
+          </div>
+          <div id="draft-letter-content" class="letter-content"
+            contenteditable="true" spellcheck="true"></div>
+        </div>
+      </div>
+      <div class="step-actions">
+        <button class="btn-outline" id="back-to-inputs">← Back</button>
+        <button class="btn-primary hidden" id="review-draft-btn">Submit for Review →</button>
+      </div>
+    </section>
+
+    <!-- STEP 5: REVIEW -->
+    <section class="step-section" id="step-review">
+      <div class="step-header">
+        <h2>Step 5 — Contractual Review</h2>
+        <p>FIDIC compliance, red flags, tone assessment, and improvement suggestions.</p>
+      </div>
+      <div id="review-loading" class="loading-panel hidden">
+        <div class="spinner"></div>
+        <div class="loading-text">Running contractual review…</div>
+      </div>
+      <div id="review-result" class="hidden">
+        <div class="review-columns">
+          <div class="review-panel"><h3>Findings</h3><div id="review-findings"></div></div>
+          <div class="review-panel"><h3>Red Flags</h3><div id="review-redflags"></div></div>
+          <div class="review-panel"><h3>Improvements</h3><div id="review-suggestions"></div></div>
+          <div class="review-panel full-width">
+            <h3>Overall Assessment</h3><div id="review-assessment"></div>
+          </div>
+        </div>
+        <div class="field-group" style="margin-top: 1rem;">
+          <label class="field-label">Review Instructions / Retain & Delete (Optional)</label>
+          <textarea class="field-textarea" id="inp-review-instructions" rows="2"
+            placeholder="Specify what suggestions to accept, what draft sections to delete, or any other instructions before finalization..."></textarea>
+        </div>
+      </div>
+      <div class="step-actions">
+        <button class="btn-outline" id="back-to-draft">← Back to Draft</button>
+        <button class="btn-primary hidden" id="finalize-btn">Generate Final Letter →</button>
+      </div>
+    </section>
+
+    <!-- STEP 6: OUTPUT -->
+    <section class="step-section" id="step-output">
+      <div class="step-header">
+        <h2>Step 6 — Final Letter</h2>
+        <p>Polished, review-incorporated final draft. Edit if needed, then download.</p>
+      </div>
+      <div id="final-loading" class="loading-panel hidden">
+        <div class="spinner"></div>
+        <div class="loading-text">Finalising letter…</div>
+      </div>
+      <div id="final-result" class="hidden">
+        <div class="draft-letter-wrap">
+          <div class="draft-toolbar">
+            <span class="toolbar-label">Final Letter — click to edit</span>
+            <button class="btn-ghost" id="copy-final-btn">⎘ Copy</button>
+            <button class="btn-primary small" id="download-docx-btn">↓ DOCX</button>
+            <button class="btn-primary small" id="download-html-btn">↓ HTML</button>
+            <button class="btn-primary small" id="download-txt-btn">↓ TXT</button>
+          </div>
+          <div id="final-letter-content" class="letter-content final"
+            contenteditable="true" spellcheck="true"></div>
+        </div>
+        <div class="restart-wrap">
+          <button class="btn-outline" id="restart-btn">⟳ Start New Letter</button>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <div id="toast" class="toast hidden"></div>
+</div>
+
+<script src="js/pdfExtract.js"></script>
+<script src="js/fidicClauses.js"></script>
+<script src="js/ragStore.js"></script>
+<script src="js/precedentStore.js"></script>
+<script src="js/prompts.js"></script>
+<script src="js/api.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

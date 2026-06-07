@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LetterDrafter — FIDIC Clause Index & RAG Builder</title>
+<link rel="stylesheet" href="css/style.css">
+<style>
+  body { padding: 0; }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+
+  /* ── Status panel ── */
+  .panel { background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 1.25rem; margin-bottom: 1.25rem; }
+  .panel h3 { font-family: var(--font-mono); color: var(--gold); font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 0.75rem; padding-bottom: 0.4rem; border-bottom: 1px solid var(--border); }
+  .stat { display: inline-block; padding: 0.2rem 0.6rem; background: var(--accent-muted); color: var(--accent-hover); border-radius: 3px; font-family: var(--font-mono); font-size: 0.72rem; margin-right: 0.4rem; margin-bottom: 0.3rem; }
+  .stat.success { background: #0d2818; color: var(--success); }
+  .stat.warn    { background: var(--gold-muted); color: var(--gold); }
+  .stat.error   { background: #2a0a0a; color: var(--danger); }
+
+  /* ── Backend selector ── */
+  .backend-card {
+    display: flex; align-items: center; gap: 1rem;
+    background: var(--bg-card); border: 2px solid var(--border);
+    border-radius: var(--radius); padding: 0.9rem 1rem; margin-bottom: 0.6rem;
+    cursor: pointer; transition: border-color 0.2s;
+  }
+  .backend-card.active { border-color: var(--accent); }
+  .backend-card.gemini-card.active { border-color: var(--gold); }
+  .backend-card:hover { border-color: var(--accent-hover); }
+  .backend-icon { font-size: 1.3rem; min-width: 1.6rem; text-align: center; }
+  .backend-info { flex: 1; }
+  .backend-name { font-weight: 700; font-size: 0.88rem; color: var(--text-primary); }
+  .backend-desc { font-size: 0.76rem; color: var(--text-secondary); margin-top: 0.15rem; }
+  .backend-badge { font-size: 0.68rem; padding: 0.15rem 0.45rem; border-radius: 2px; font-family: var(--font-mono); }
+  .badge-rec  { background: var(--gold-muted); color: var(--gold); }
+  .badge-local{ background: #0d1a2e; color: var(--accent-hover); }
+  .backend-status { font-size: 0.78rem; font-family: var(--font-mono); }
+  .status-ok   { color: var(--success); }
+  .status-off  { color: var(--text-muted); }
+  .status-miss { color: var(--danger); }
+
+  /* ── Ollama model row ── */
+  .ollama-model-row { display: flex; gap: 0.5rem; align-items: center; margin-top: 0.5rem; }
+  .ollama-model-row label { font-size: 0.8rem; color: var(--text-secondary); white-space: nowrap; }
+  .ollama-model-row input { flex: 1; }
+
+  /* ── Build actions ── */
+  .build-actions { display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap; margin-top: 1rem; }
+
+  /* ── Progress ── */
+  .progress-row { font-family: var(--font-mono); font-size: 0.8rem; color: var(--text-secondary); margin: 0.5rem 0; }
+  .progress-bar { background: var(--bg-card); height: 6px; border-radius: 3px; overflow: hidden; margin-top: 0.4rem; }
+  .progress-fill { background: var(--accent); height: 100%; width: 0%; transition: width 0.2s; }
+
+  /* ── Clause list ── */
+  .filter-row { display: flex; gap: 0.5rem; margin-bottom: 1rem; }
+  .filter-row input { flex: 1; }
+  .clause-row { display: grid; grid-template-columns: 80px 1fr; gap: 0.75rem; align-items: start; padding: 0.6rem 0; border-bottom: 1px solid var(--border); }
+  .clause-id    { font-family: var(--font-mono); color: var(--gold); font-weight: 600; font-size: 0.85rem; }
+  .clause-title { font-size: 0.85rem; color: var(--text-primary); margin-bottom: 0.3rem; font-weight: 600; }
+  .clause-summary  { font-size: 0.78rem; color: var(--text-secondary); margin-bottom: 0.4rem; }
+  .clause-verbatim { width: 100%; min-height: 60px; background: var(--bg-input); border: 1px solid var(--border); border-radius: var(--radius); color: var(--text-primary); font-family: var(--font-serif); font-size: 0.82rem; padding: 0.5rem 0.7rem; resize: vertical; box-sizing: border-box; }
+  .clause-verbatim.has-text { border-color: var(--success); }
+
+  /* ── Copyright ── */
+  .copyright-warning { background: var(--gold-muted); border-left: 3px solid var(--gold); padding: 0.75rem 1rem; border-radius: 0 var(--radius) var(--radius) 0; font-size: 0.82rem; color: var(--text-primary); margin-bottom: 1rem; }
+  .copyright-warning strong { color: var(--gold); }
+
+  /* ── Info box ── */
+  .info-box { background: #0a1a2e; border: 1px solid var(--accent); border-radius: var(--radius); padding: 0.75rem 1rem; font-size: 0.8rem; color: var(--text-secondary); margin-bottom: 1rem; line-height: 1.6; }
+  .info-box strong { color: var(--accent-hover); }
+</style>
+</head>
+<body>
+
+<header id="app-header">
+  <div class="header-brand">
+    <span class="brand-icon">⚖</span>
+    <div>
+      <div class="brand-title">LetterDrafter</div>
+      <div class="brand-sub">FIDIC Clause Index · RAG Builder · v2.5</div>
+    </div>
+  </div>
+  <div class="header-steps"></div>
+  <div class="header-right">
+    <span id="backend-header-indicator" class="ollama-status"></span>
+    <a href="index.html" class="btn-outline" style="text-decoration:none">← Back to App</a>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <!-- ══ STATUS ══════════════════════════════════════════════════════ -->
+  <div class="panel">
+    <h3>Index Status</h3>
+    <div id="status-row">
+      <span class="stat" id="stat-count">— clauses indexed</span>
+      <span class="stat" id="stat-verbatim">— with verbatim text</span>
+      <span class="stat" id="stat-backend">backend: —</span>
+      <span class="stat" id="stat-built">built: —</span>
+    </div>
+    <div id="not-built-hint" style="margin-top:0.75rem;font-size:0.82rem;color:var(--gold);display:none">
+      ⚠ RAG index not yet built. Choose your embedding backend below and click <strong>Build Index</strong>.
+      Once built, the app will automatically use FIDIC clause context when drafting letters.
+    </div>
+  </div>
+
+  <!-- ══ BACKEND SELECTOR ════════════════════════════════════════════ -->
+  <div class="panel">
+    <h3>Embedding Backend</h3>
+
+    <div class="info-box">
+      <strong>What is this?</strong> The RAG index embeds all FIDIC YB 1999 sub-clauses into vectors so the
+      app can automatically retrieve the most relevant clauses when drafting your reply.
+      Building once takes ~2–4 minutes and is stored in your browser — no server needed.
+    </div>
+
+    <!-- Gemini card -->
+    <div class="backend-card gemini-card" id="card-gemini" onclick="selectBackend('gemini')">
+      <div class="backend-icon">✦</div>
+      <div class="backend-info">
+        <div class="backend-name">
+          Gemini text-embedding-004 &nbsp;
+          <span class="backend-badge badge-rec">⭐ Recommended</span>
+        </div>
+        <div class="backend-desc">Free cloud API · Works on web &amp; Netlify · Same key as letter drafting · 768-dim vectors</div>
+      </div>
+      <div class="backend-status" id="gemini-embed-status">—</div>
+    </div>
+
+    <!-- Ollama card -->
+    <div class="backend-card" id="card-ollama" onclick="selectBackend('ollama')">
+      <div class="backend-icon">●</div>
+      <div class="backend-info">
+        <div class="backend-name">
+          Ollama (local) &nbsp;
+          <span class="backend-badge badge-local">Local only</span>
+        </div>
+        <div class="backend-desc">Requires Ollama running on your machine · Works offline · Not available on web</div>
+        <div class="ollama-model-row" id="ollama-model-row" style="display:none">
+          <label>Model:</label>
+          <input type="text" class="field-input" id="embed-model" value="nomic-embed-text">
+        </div>
+      </div>
+      <div class="backend-status" id="ollama-embed-status">—</div>
+    </div>
+
+    <!-- Build actions -->
+    <div class="build-actions">
+      <button class="btn-primary" id="build-btn" disabled>⚡ Build Index</button>
+      <button class="btn-outline" id="clear-btn">🗑 Clear Index</button>
+      <span style="font-size:0.78rem;color:var(--text-muted)">~2–4 min · Stores in browser localStorage</span>
+    </div>
+
+    <div class="progress-row" id="progress-text" style="display:none"></div>
+    <div class="progress-bar" id="progress-bar-wrap" style="display:none">
+      <div class="progress-fill" id="progress-fill"></div>
+    </div>
+  </div>
+
+  <!-- ══ VERBATIM TEXT ═══════════════════════════════════════════════ -->
+  <div class="panel">
+    <h3>FIDIC YB 1999 — Verbatim Text <span style="font-size:0.75rem;color:var(--text-muted);font-weight:400">(optional — dramatically improves drafting quality)</span></h3>
+    <div class="copyright-warning">
+      <strong>⚠ Copyright notice:</strong> The verbatim text of FIDIC YB 1999 is copyright FIDIC.
+      Only paste text for which your organisation holds a valid licence.
+      All text you paste here is stored <strong>only</strong> in your browser's localStorage — it is never uploaded anywhere.
+    </div>
+    <div class="filter-row">
+      <input type="text" class="field-input" id="filter-input"
+        placeholder="Filter by clause number or keyword (e.g. 8.4, claim, force majeure)…">
+      <button class="btn-outline" id="save-all-btn">💾 Save All Verbatim</button>
+    </div>
+    <div id="clause-list"></div>
+  </div>
+
+</main>
+
+<div id="toast" class="toast hidden"></div>
+
+<script src="js/api.js"></script>
+<script src="js/fidicClauses.js"></script>
+<script src="js/ragStore.js"></script>
+<script>
+/* ═══════════════════════════════════════════════════════════
+   Toast
+   ═══════════════════════════════════════════════════════════ */
+let toastTimer;
+function showToast(msg, type = '') {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = `toast ${type}`;
+  t.classList.remove('hidden');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.add('hidden'), 4000);
+}
+
+/* ═══════════════════════════════════════════════════════════
+   Backend detection + UI
+   ═══════════════════════════════════════════════════════════ */
+let selectedBackend = 'gemini'; // default
+
+function detectBackends() {
+  const gem = (typeof getGeminiConfig === 'function') ? getGeminiConfig() : {};
+  const gemHasKey = !!(gem.apiKey && gem.enabled !== false);
+
+  // Gemini status
+  const gEl = document.getElementById('gemini-embed-status');
+  if (gemHasKey) {
+    gEl.textContent   = '✓ Key configured';
+    gEl.className     = 'backend-status status-ok';
+  } else {
+    gEl.textContent   = '✗ No API key — set in ⚙ Settings';
+    gEl.className     = 'backend-status status-miss';
+  }
+
+  // Ollama — try a quick ping
+  const oEl = document.getElementById('ollama-embed-status');
+  oEl.textContent = '⠋ Checking…';
+  oEl.className   = 'backend-status status-off';
+
+  const ollamaCfg = (typeof getOllamaConfig === 'function')
+    ? getOllamaConfig()
+    : { baseUrl: 'http://localhost:11434' };
+
+  fetch(`${ollamaCfg.baseUrl}/api/tags`, { signal: AbortSignal.timeout(3000) })
+    .then(r => {
+      if (r.ok) {
+        oEl.textContent = '✓ Ollama running';
+        oEl.className   = 'backend-status status-ok';
+      } else {
+        oEl.textContent = '✗ Not reachable';
+        oEl.className   = 'backend-status status-off';
+      }
+    })
+    .catch(() => {
+      oEl.textContent = '✗ Not reachable';
+      oEl.className   = 'backend-status status-off';
+    });
+
+  // Auto-select best backend
+  if (gemHasKey) {
+    selectBackend('gemini');
+  } else {
+    selectBackend('ollama');
+  }
+
+  // Header indicator
+  const hdr = document.getElementById('backend-header-indicator');
+  if (hdr) {
+    const lbl = RAG.detectBackendLabel();
+    hdr.textContent = lbl;
+    hdr.style.color = gemHasKey ? 'var(--gold)' : 'var(--text-muted)';
+  }
+}
+
+function selectBackend(type) {
+  selectedBackend = type;
+
+  document.getElementById('card-gemini').classList.toggle('active', type === 'gemini');
+  document.getElementById('card-ollama').classList.toggle('active', type === 'ollama');
+
+  // Show/hide Ollama model input
+  document.getElementById('ollama-model-row').style.display =
+    type === 'ollama' ? 'flex' : 'none';
+
+  // Enable build button
+  const gem = (typeof getGeminiConfig === 'function') ? getGeminiConfig() : {};
+  const canBuild = (type === 'gemini' && gem.apiKey) || type === 'ollama';
+  const btn = document.getElementById('build-btn');
+  btn.disabled  = !canBuild;
+  btn.textContent = canBuild
+    ? `⚡ Build Index (${type === 'gemini' ? 'Gemini' : 'Ollama'})`
+    : '⚡ Build Index (configure API key first)';
+}
+
+/* ═══════════════════════════════════════════════════════════
+   Status refresh
+   ═══════════════════════════════════════════════════════════ */
+function refreshStatus() {
+  const s = RAG.status();
+  const total = FIDIC_YB_1999_CLAUSES.length;
+
+  document.getElementById('stat-count').textContent =
+    `${s.count} / ${total} clauses indexed`;
+  document.getElementById('stat-count').className =
+    'stat ' + (s.count === total ? 'success' : s.count > 0 ? 'warn' : '');
+
+  const verbatimMap = JSON.parse(localStorage.getItem('ld_fidic_verbatim') || '{}');
+  const vCount = Object.keys(verbatimMap).filter(k => verbatimMap[k]?.trim()).length;
+  document.getElementById('stat-verbatim').textContent =
+    `${vCount} / ${total} with verbatim`;
+  document.getElementById('stat-verbatim').className =
+    'stat ' + (vCount > 0 ? 'success' : '');
+
+  document.getElementById('stat-backend').textContent =
+    s.backend ? `backend: ${s.backend} (${s.model || '—'})` : 'backend: —';
+  document.getElementById('stat-backend').className =
+    'stat ' + (s.backend === 'gemini' ? 'success' : s.backend ? 'warn' : '');
+
+  document.getElementById('stat-built').textContent =
+    s.builtAt ? `built: ${new Date(s.builtAt).toLocaleString()}` : 'built: —';
+
+  document.getElementById('not-built-hint').style.display =
+    s.count === 0 ? 'block' : 'none';
+}
+
+/* ═══════════════════════════════════════════════════════════
+   Clause list
+   ═══════════════════════════════════════════════════════════ */
+function renderClauses(filter = '') {
+  const verbatimMap = JSON.parse(localStorage.getItem('ld_fidic_verbatim') || '{}');
+  const f    = filter.trim().toLowerCase();
+  const list = document.getElementById('clause-list');
+  list.innerHTML = '';
+
+  const filtered = FIDIC_YB_1999_CLAUSES.filter(c => {
+    if (!f) return true;
+    return c.id.includes(f) || c.title.toLowerCase().includes(f) ||
+           c.summary.toLowerCase().includes(f) ||
+           (c.keywords || []).some(k => k.toLowerCase().includes(f));
+  });
+
+  for (const c of filtered) {
+    const row = document.createElement('div');
+    row.className = 'clause-row';
+    const v = verbatimMap[c.id] || '';
+    row.innerHTML = `
+      <div class="clause-id">${c.id}</div>
+      <div>
+        <div class="clause-title">${c.title}</div>
+        <div class="clause-summary">${c.summary}</div>
+        <textarea class="clause-verbatim ${v ? 'has-text' : ''}"
+          data-id="${c.id}"
+          placeholder="Paste verbatim FIDIC YB 1999 text for Sub-Clause ${c.id} here (optional)…"
+        >${v.replace(/</g,'&lt;')}</textarea>
+      </div>
+    `;
+    list.appendChild(row);
+  }
+
+  list.querySelectorAll('.clause-verbatim').forEach(ta => {
+    ta.addEventListener('input', () => {
+      ta.classList.toggle('has-text', !!ta.value.trim());
+    });
+  });
+}
+
+/* ═══════════════════════════════════════════════════════════
+   Event listeners
+   ═══════════════════════════════════════════════════════════ */
+document.getElementById('filter-input').addEventListener('input', e => renderClauses(e.target.value));
+
+document.getElementById('save-all-btn').addEventListener('click', () => {
+  const map = JSON.parse(localStorage.getItem('ld_fidic_verbatim') || '{}');
+  document.querySelectorAll('.clause-verbatim').forEach(ta => {
+    const id = ta.dataset.id, v = ta.value.trim();
+    if (v) map[id] = v; else delete map[id];
+  });
+  try {
+    localStorage.setItem('ld_fidic_verbatim', JSON.stringify(map));
+    showToast(`Saved verbatim text for ${Object.keys(map).length} clause(s)`, 'success');
+    refreshStatus();
+  } catch (e) {
+    showToast('Save failed — localStorage quota exceeded. Try saving fewer clauses.', 'error');
+  }
+});
+
+document.getElementById('clear-btn').addEventListener('click', () => {
+  if (!confirm('Clear the embedding index? (Verbatim text will be preserved.)')) return;
+  RAG.clearIndex();
+  refreshStatus();
+  showToast('Index cleared', 'success');
+});
+
+document.getElementById('build-btn').addEventListener('click', async () => {
+  // Save pending verbatim edits first
+  document.getElementById('save-all-btn').click();
+
+  const btn      = document.getElementById('build-btn');
+  const fill     = document.getElementById('progress-fill');
+  const text     = document.getElementById('progress-text');
+  const barWrap  = document.getElementById('progress-bar-wrap');
+
+  btn.disabled   = true;
+  const backendLabel = selectedBackend === 'gemini' ? 'Gemini' : 'Ollama';
+  btn.textContent = `Building via ${backendLabel}…`;
+  barWrap.style.display = 'block';
+  text.style.display    = 'block';
+  fill.style.width      = '0%';
+  text.textContent      = 'Starting…';
+
+  try {
+    const ollamaModel = document.getElementById('embed-model').value.trim() || 'nomic-embed-text';
+
+    await RAG.buildIndex({
+      ollamaModel,
+      force: true,
+      onProgress: ({ done, total, current }) => {
+        const pct = Math.round(done / total * 100);
+        fill.style.width  = `${pct}%`;
+        text.textContent  = `[${backendLabel}] Embedding Sub-Clause ${current} (${done}/${total}) — ${pct}%`;
+      },
+    });
+
+    text.textContent = `✓ Index built successfully via ${backendLabel} (${FIDIC_YB_1999_CLAUSES.length} clauses)`;
+    fill.style.background = 'var(--success)';
+    showToast(`RAG index built via ${backendLabel} ✓`, 'success');
+    refreshStatus();
+
+  } catch (e) {
+    console.error(e);
+    text.textContent = '✗ Build failed: ' + e.message;
+    fill.style.background = 'var(--danger)';
+    showToast('Build failed: ' + e.message, 'error');
+  } finally {
+    btn.disabled = false;
+    selectBackend(selectedBackend); // restore button label
+  }
+});
+
+/* ═══════════════════════════════════════════════════════════
+   Init
+   ═══════════════════════════════════════════════════════════ */
+refreshStatus();
+renderClauses();
+detectBackends();
+</script>
+</body>
+</html>

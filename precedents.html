@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LetterDrafter — Precedent Letter Store</title>
+<link rel="stylesheet" href="css/style.css">
+<style>
+  .wrap { max-width: 1000px; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+  .panel { background:var(--bg-surface); border:1px solid var(--border); border-radius:var(--radius-lg); padding:1.25rem; margin-bottom:1.25rem; }
+  .panel h3 { font-family:var(--font-mono); color:var(--gold); font-size:0.85rem; text-transform:uppercase; letter-spacing:0.06em; margin-bottom:0.75rem; padding-bottom:0.4rem; border-bottom:1px solid var(--border); }
+  .prec-row { display:grid; grid-template-columns:1fr 110px 80px 90px 32px; gap:0.75rem; align-items:center; padding:0.55rem 0; border-bottom:1px solid var(--border); font-size:0.82rem; }
+  .prec-row:last-child { border:none; }
+  .prec-title { font-weight:600; color:var(--text-primary); }
+  .prec-meta  { font-family:var(--font-mono); font-size:0.72rem; color:var(--text-secondary); }
+  .prec-emb   { font-family:var(--font-mono); font-size:0.7rem; }
+  .prec-emb.ok   { color:var(--success); }
+  .prec-emb.none { color:var(--warning); }
+  .stat { display:inline-block; padding:0.2rem 0.6rem; border-radius:3px; font-family:var(--font-mono); font-size:0.72rem; margin-right:0.4rem; background:var(--accent-muted); color:var(--accent-hover); }
+  .stat.ok { background:#0d2818; color:var(--success); }
+  textarea.letter-input { width:100%; min-height:240px; background:var(--bg-input); border:1px solid var(--border); border-radius:var(--radius); color:var(--text-primary); font-family:var(--font-serif); font-size:0.85rem; padding:0.75rem; resize:vertical; line-height:1.75; }
+  .form-row { display:grid; grid-template-columns:1fr 1fr 1fr; gap:0.75rem; margin-bottom:0.75rem; }
+  .add-actions { display:flex; gap:0.5rem; margin-top:0.75rem; }
+  .progress-text { font-family:var(--font-mono); font-size:0.78rem; color:var(--text-secondary); margin-top:0.5rem; min-height:1.2em; }
+  .info-box { background:var(--bg-card); border-left:3px solid var(--accent); padding:0.75rem 1rem; border-radius:0 var(--radius) var(--radius) 0; font-size:0.82rem; color:var(--text-secondary); margin-bottom:1rem; line-height:1.65; }
+</style>
+</head>
+<body>
+<div id="app">
+<header id="app-header">
+  <div class="header-brand">
+    <span class="brand-icon">⚖</span>
+    <div>
+      <div class="brand-title">LetterDrafter</div>
+      <div class="brand-sub">Precedent Letter Store · Semantic Retrieval</div>
+    </div>
+  </div>
+  <div class="header-steps"></div>
+  <div class="header-right">
+    <a href="index.html" class="btn-outline" style="text-decoration:none">← Back to App</a>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <!-- STATUS -->
+  <div class="panel">
+    <h3>Store Status</h3>
+    <span class="stat" id="stat-count">0 letters</span>
+    <span class="stat" id="stat-embedded">0 embedded</span>
+    <div style="margin-top:1rem;display:flex;gap:0.5rem;flex-wrap:wrap;align-items:center">
+      <button class="btn-primary" id="embed-all-btn">Embed All Unembedded</button>
+      <button class="btn-outline" id="clear-all-btn">Clear All Precedents</button>
+    </div>
+    <div class="progress-text" id="embed-progress"></div>
+  </div>
+
+  <!-- HOW IT WORKS -->
+  <div class="info-box">
+    <strong style="color:var(--text-primary)">How Precedent RAG works:</strong>
+    Add your best previously-drafted L&T/MAHSR contractual letters below. Once embedded via <code>nomic-embed-text</code>, the app automatically retrieves the 1–2 most similar letters when drafting a new reply and injects them as style exemplars — making drafts sound like <em>you</em> wrote them, not a generic AI. The more letters you add, the better the style match.
+    <br><br>
+    <strong>Privacy:</strong> All text is stored in your browser's localStorage. Nothing is uploaded.
+  </div>
+
+  <!-- ADD NEW LETTER -->
+  <div class="panel">
+    <h3>Add Precedent Letter</h3>
+    <div class="form-row">
+      <div class="field-group">
+        <label class="field-label">Title / Description *</label>
+        <input type="text" class="field-input" id="add-title" placeholder="e.g. EOT-02 response to Draft Determination">
+      </div>
+      <div class="field-group">
+        <label class="field-label">Stance</label>
+        <select class="field-input" id="add-stance">
+          <option value="">-- Select --</option>
+          <option value="firm_reject">Firm Rejection</option>
+          <option value="partial_accept">Partial Acceptance</option>
+          <option value="accept_without_prejudice">Accept WOP</option>
+          <option value="request_extension">Request EOT</option>
+          <option value="escalate">Escalate / DAB</option>
+          <option value="seek_clarification">Seek Clarification</option>
+          <option value="amicable_resolution">Amicable Resolution</option>
+          <option value="acknowledge_proceed">Acknowledge & Proceed</option>
+        </select>
+      </div>
+      <div class="field-group">
+        <label class="field-label">Sub-Clauses (comma-separated)</label>
+        <input type="text" class="field-input" id="add-clauses" placeholder="e.g. 8.4, 20.1, 3.5">
+      </div>
+    </div>
+    <div class="field-group">
+      <label class="field-label">Letter Text * (paste the full sent letter)</label>
+      <textarea class="letter-input" id="add-text" placeholder="Paste the complete text of a previously-drafted and sent letter here…"></textarea>
+    </div>
+    <div class="add-actions">
+      <button class="btn-primary" id="add-btn">Add Letter</button>
+      <button class="btn-outline" id="add-embed-btn">Add + Embed Now</button>
+    </div>
+    <div class="progress-text" id="add-progress"></div>
+  </div>
+
+  <!-- LETTER LIST -->
+  <div class="panel">
+    <h3>Stored Precedents (<span id="list-count">0</span>)</h3>
+    <div id="prec-list">
+      <div style="color:var(--text-muted);font-size:0.82rem">No precedents stored yet.</div>
+    </div>
+  </div>
+
+</main>
+</div>
+
+<div id="toast" class="toast hidden"></div>
+
+<script src="js/api.js"></script>
+<script src="js/precedentStore.js"></script>
+<script>
+// ── Utility ──────────────────────────────────────────────────
+let toastT;
+function showToast(msg, type='') {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.className = `toast ${type}`;
+  clearTimeout(toastT);
+  toastT = setTimeout(() => t.classList.add('hidden'), 3800);
+}
+
+// ── Render list ───────────────────────────────────────────────
+function renderList() {
+  const items = PREC.list();
+  const total = items.length;
+  const embedded = items.filter(i => i.hasEmbedding).length;
+
+  document.getElementById('stat-count').textContent    = `${total} letter${total!==1?'s':''}`;
+  document.getElementById('stat-embedded').textContent = `${embedded} embedded`;
+  document.getElementById('list-count').textContent    = total;
+  document.getElementById('stat-embedded').className   = `stat ${embedded===total&&total>0?'ok':''}`;
+
+  const container = document.getElementById('prec-list');
+  if (!total) {
+    container.innerHTML = '<div style="color:var(--text-muted);font-size:0.82rem">No precedents stored yet.</div>';
+    return;
+  }
+
+  container.innerHTML = `
+    <div class="prec-row" style="font-family:var(--font-mono);font-size:0.7rem;color:var(--text-muted);font-weight:600">
+      <div>Title</div><div>Sub-Clauses</div><div>Stance</div><div>Embedding</div><div></div>
+    </div>
+    ${items.map(it => `
+      <div class="prec-row">
+        <div>
+          <div class="prec-title">${it.title}</div>
+          <div class="prec-meta">${it.date}</div>
+          <div class="prec-meta" style="margin-top:0.2rem">${it.textPreview}</div>
+        </div>
+        <div class="prec-meta">${(it.subClauses||[]).join(', ') || '—'}</div>
+        <div class="prec-meta">${it.stance || '—'}</div>
+        <div class="prec-emb ${it.hasEmbedding?'ok':'none'}">${it.hasEmbedding?'✓ ready':'⚠ not embedded'}</div>
+        <div>
+          ${!it.hasEmbedding?`<button class="btn-ghost" onclick="embedOne('${it.id}', this)" title="Embed this letter">↯</button>`:''}
+          <button class="btn-ghost" onclick="removeOne('${it.id}')" title="Remove" style="color:var(--danger)">×</button>
+        </div>
+      </div>`).join('')}`;
+}
+
+// ── Actions ───────────────────────────────────────────────────
+async function embedOne(id, btn) {
+  if (btn) btn.disabled = true;
+  try {
+    await PREC.buildEmbedding(id);
+    showToast('Embedded ✓', 'success');
+    renderList();
+  } catch(e) {
+    showToast('Embed failed: ' + e.message, 'error');
+    if (btn) btn.disabled = false;
+  }
+}
+
+function removeOne(id) {
+  if (!confirm('Remove this precedent letter?')) return;
+  PREC.remove(id);
+  renderList();
+  showToast('Removed');
+}
+
+document.getElementById('add-btn').addEventListener('click', () => {
+  const title = document.getElementById('add-title').value.trim();
+  const text  = document.getElementById('add-text').value.trim();
+  if (!title || !text) { showToast('Title and letter text are required', 'error'); return; }
+  PREC.add({
+    title,
+    text,
+    stance:     document.getElementById('add-stance').value,
+    subClauses: document.getElementById('add-clauses').value.split(',').map(s=>s.trim()).filter(Boolean),
+    date:       new Date().toISOString().split('T')[0],
+  });
+  document.getElementById('add-title').value = '';
+  document.getElementById('add-text').value  = '';
+  document.getElementById('add-clauses').value = '';
+  renderList();
+  showToast('Letter added (not yet embedded — click "Embed All")', 'success');
+});
+
+document.getElementById('add-embed-btn').addEventListener('click', async () => {
+  const title = document.getElementById('add-title').value.trim();
+  const text  = document.getElementById('add-text').value.trim();
+  if (!title || !text) { showToast('Title and letter text are required', 'error'); return; }
+  const prog = document.getElementById('add-progress');
+  prog.textContent = 'Adding and embedding…';
+  const id = PREC.add({
+    title, text,
+    stance:     document.getElementById('add-stance').value,
+    subClauses: document.getElementById('add-clauses').value.split(',').map(s=>s.trim()).filter(Boolean),
+    date:       new Date().toISOString().split('T')[0],
+  });
+  try {
+    await PREC.buildEmbedding(id);
+    document.getElementById('add-title').value   = '';
+    document.getElementById('add-text').value    = '';
+    document.getElementById('add-clauses').value = '';
+    renderList();
+    prog.textContent = '';
+    showToast('Added and embedded ✓', 'success');
+  } catch(e) {
+    prog.textContent = 'Embed failed: ' + e.message;
+    showToast('Embed failed — letter was saved; embed manually later', 'error');
+    renderList();
+  }
+});
+
+document.getElementById('embed-all-btn').addEventListener('click', async () => {
+  const prog = document.getElementById('embed-progress');
+  prog.textContent = 'Starting…';
+  try {
+    const n = await PREC.buildAllMissing(({ done, total, title }) => {
+      prog.textContent = `Embedding ${done}/${total}: ${title}`;
+      renderList();
+    });
+    prog.textContent = n > 0 ? `Done — ${n} letter(s) embedded.` : 'All letters already embedded.';
+    renderList();
+    showToast(`Embedding complete`, 'success');
+  } catch(e) {
+    prog.textContent = 'Error: ' + e.message;
+    showToast('Embedding failed: ' + e.message, 'error');
+  }
+});
+
+document.getElementById('clear-all-btn').addEventListener('click', () => {
+  if (!confirm('Delete ALL precedent letters? This cannot be undone.')) return;
+  PREC.clear();
+  renderList();
+  showToast('All precedents cleared');
+});
+
+// ── Init ──────────────────────────────────────────────────────
+renderList();
+</script>
+</body>
+</html>
